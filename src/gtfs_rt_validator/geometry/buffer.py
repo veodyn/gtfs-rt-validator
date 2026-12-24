@@ -62,6 +62,8 @@ __all__ = [
     "QUADRANT_SEGMENTS",
     "SIMPLIFY_FACTOR",
     "Point",
+    "buffer_ring",
+    "ring_covers",
     "within_buffered_shape",
 ]
 
@@ -93,16 +95,19 @@ def within_buffered_shape(
     than answering. An empty shape is an empty `LineString`, whose buffer is
     empty and therefore disjoint from everything.
     """
+    return ring_covers(buffer_ring(shape, distance_degrees), lon, lat)
+
+
+def buffer_ring(shape: Sequence[Point], distance_degrees: float) -> tuple[Point, ...]:
     if len(shape) == 1:
         raise ValueError("a one-point shape is not a LineString; JTS refuses to build one")
     if not shape or distance_degrees <= 0.0:
-        # OffsetCurveSetBuilder.addLineString: a zero or negative width buffer of
-        # a line is empty, and an empty geometry is disjoint from every point.
-        return False
-    ring = _buffer_curve(shape, distance_degrees)
-    if len(ring) < 2:
-        return False
-    return _covered_by_ring(ring, (float(lon), float(lat)))
+        return ()
+    return tuple(_buffer_curve(shape, distance_degrees))
+
+
+def ring_covers(ring: Sequence[Point], lon: float, lat: float) -> bool:
+    return len(ring) >= 2 and _covered_by_ring(ring, (float(lon), float(lat)))
 
 
 def _buffer_curve(shape: Sequence[Point], distance: float) -> list[Point]:
@@ -161,7 +166,7 @@ def _remove_repeated_points(shape: Sequence[Point]) -> list[Point]:
     return out
 
 
-def _covered_by_ring(ring: list[Point], q: Point) -> bool:
+def _covered_by_ring(ring: Sequence[Point], q: Point) -> bool:
     """Is `q` on or inside the raw offset curve?
 
     JTS gets here by noding the curve, labelling each resulting edge with a

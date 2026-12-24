@@ -46,6 +46,7 @@ left here is the shape of the answer. Stdlib plus this project only, and
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from gtfs_rt_validator.geometry.bbox import (
     REGION_BUFFER_DEGREES,
@@ -53,7 +54,7 @@ from gtfs_rt_validator.geometry.bbox import (
     TRIP_BUFFER_METERS,
     Rectangle,
 )
-from gtfs_rt_validator.geometry.buffer import within_buffered_shape
+from gtfs_rt_validator.geometry.buffer import buffer_ring, ring_covers
 from gtfs_rt_validator.static._stoptimes import (
     StopTime,
     build_route_stop_ids,
@@ -81,24 +82,18 @@ from gtfs_rt_validator.static.adapter import RawTables
 __all__ = ["TRIP_BUFFER_DEGREES", "TRIP_BUFFER_METERS", "BufferedTripShape", "StaticContext"]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class BufferedTripShape:
-    """One trip's shape, and the question E029 asks of it.
-
-    Upstream caches the buffered *polygon*; this caches the shape and the
-    distance, because `within_buffered_shape` is the whole public surface of the
-    JTS port and it takes the shape and the point together. The answers are the
-    same, and the difference is wall clock: this rebuilds the offset curve per
-    query where upstream builds it once. If that ever matters, the fix is to
-    expose the curve from `geometry/buffer.py`, not to change this contract.
-    """
-
     points: tuple[Point, ...]
     distance_degrees: float
 
+    @cached_property
+    def _ring(self) -> tuple[Point, ...]:
+        return buffer_ring(self.points, self.distance_degrees)
+
     def contains(self, lon: float, lat: float) -> bool:
         """`isPositionWithinShape`: a point on the boundary counts as inside."""
-        return within_buffered_shape(self.points, lon, lat, self.distance_degrees)
+        return ring_covers(self._ring, lon, lat)
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,10 +180,7 @@ class StaticContext:
     #: no table and no work.
     shapes_withheld: bool
 
-    # `mTripShapesBuffered`, and the only mutable state here. Not compared and
-    # not printed: two contexts built from the same feed are the same context
-    # whether or not either has been asked for a buffered shape yet.
-    _buffered_trip_shapes: dict[str, BufferedTripShape] = field(
+    _buffered_shapes_by_polyline: dict[tuple[Point, ...], BufferedTripShape] = field(
         default_factory=dict, repr=False, compare=False
     )
 
@@ -237,12 +229,11 @@ class StaticContext:
         data at all because `-ignoreShapes` was set or the gate is shut. E029
         returns early on all three, which is why the flag disables it silently.
         """
-        cached = self._buffered_trip_shapes.get(trip_id)
-        if cached is not None:
-            return cached
         points = self.trip_shapes.get(trip_id)
         if points is None:
             return None
-        shape = BufferedTripShape(tuple(points), TRIP_BUFFER_DEGREES)
-        self._buffered_trip_shapes[trip_id] = shape
+        shape = self._buffered_shapes_by_polyline.get(points)
+        if shape is None:
+            shape = BufferedTripShape(points, TRIP_BUFFER_DEGREES)
+            self._buffered_shapes_by_polyline[points] = shape
         return shape
