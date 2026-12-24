@@ -14,17 +14,10 @@ requires-python = ">=3.11"
 # tests/test_only_adapter_touches_the_sibling.py confines the import to one
 # module.
 #
-# A version pin, not a git SHA. This project reads two things the sibling only
-# exposes from 0.1.2: `open_feed_view`, which landed in 35fac77 after the 0.1.1
-# tag, and `open_raw_view`, which landed in 0a0f678 and is how compat reads a
-# feed the way onebusaway does. Both shipped in 0.1.2, published to PyPI on
-# 2026-08-15, so the earlier git+https pin is gone and a plain install resolves
-# from the index.
-#
 # A lower bound rather than `==`, because the sibling is this project's own
 # sibling and a fix there should reach here without a release on this side.
 dependencies = [
-  "gtfs-validator>=0.1.2",
+  "gtfs-validator>=0.1.4",
 ]
 license = "MIT"
 license-files = ["LICENSE", "NOTICE"]

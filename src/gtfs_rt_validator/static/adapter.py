@@ -48,14 +48,14 @@ because passing `tables=` forces the sequential loader anyway.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-# `DependencyFailed` is a promised export as of the sibling's 0.1.2, alongside
-# `open_raw_view`. It used to be reachable only through `rules.feedview` under a
-# comment saying this module was on its own for importing it.
 from gtfs_validator import DependencyFailed, LoadedFeed, open_feed_view, open_raw_view
+from gtfs_validator.error_ids import AppError
 
+from gtfs_rt_validator.static._inflate import inflate_failure
 from gtfs_rt_validator.static._stoptimes import (
     EMPTY_STOP_TIMES,
     StopTimeTable,
@@ -68,6 +68,7 @@ from gtfs_rt_validator.static.onebusaway import (
 )
 
 Row = dict[str, object]
+_Reader = Callable[[Path, tuple[str, ...]], tuple[dict[str, list[Row]], StopTimeTable]]
 
 # Canonical lowercase GTFS filenames, and the exact set a realtime run reads.
 # No calendar table is needed: nothing in GTFS-Realtime validation asks which
@@ -220,6 +221,9 @@ def _raw_tables(path: Path, tables: tuple[str, ...]) -> tuple[dict[str, list[Row
     of the seven are required, and the raw view has no opinion about which, so
     the question is asked here.
     """
+    for name in tables:
+        if (failure := inflate_failure(path, name)) is not None:
+            raise StaticLoadError(f"{name} will not decompress: {failure}")
     out: dict[str, list[Row]] = {}
     with open_raw_view(path, tables=list(tables)) as raw:
         for name in tables:
@@ -250,12 +254,12 @@ def _raw_tables(path: Path, tables: tuple[str, ...]) -> tuple[dict[str, list[Row
     return out, stop_times
 
 
-def _requested(ignore_shapes: bool) -> tuple[str, ...]:
-    return tuple(name for name in SEVEN_TABLES if not (ignore_shapes and name == SHAPES))
-
-
-def _assembled(loaded: tuple[dict[str, list[Row]], StopTimeTable]) -> RawTables:
-    rows, stop_times = loaded
+def _read(reader: _Reader, path: Path, ignore_shapes: bool) -> RawTables:
+    tables = tuple(name for name in SEVEN_TABLES if not (ignore_shapes and name == SHAPES))
+    try:
+        rows, stop_times = reader(path, tables)
+    except AppError as exc:
+        raise StaticLoadError(f"{path} could not be loaded: {exc.to_log_line()}") from exc
     return RawTables(
         agency=rows.get("agency.txt", []),
         stops=rows.get("stops.txt", []),
@@ -279,7 +283,7 @@ def load_static(path: Path, *, ignore_shapes: bool = False) -> RawTables:
     33 MB feed, dropping `shapes.txt` saved about 31% of load time against about
     12% for dropping the other 25 tables combined.
     """
-    return _assembled(_load_tables(path, _requested(ignore_shapes)))
+    return _read(_load_tables, path, ignore_shapes)
 
 
 def load_static_as_onebusaway(path: Path, *, ignore_shapes: bool = False) -> RawTables:
@@ -293,4 +297,4 @@ def load_static_as_onebusaway(path: Path, *, ignore_shapes: bool = False) -> Raw
     different reason: the raw view reads a table only when it is asked for, so
     the skipped file is never opened.
     """
-    return _assembled(_raw_tables(path, _requested(ignore_shapes)))
+    return _read(_raw_tables, path, ignore_shapes)

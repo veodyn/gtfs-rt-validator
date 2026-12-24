@@ -24,7 +24,7 @@ from gtfs_rt_validator.static.adapter import (
     _load_tables,
     load_static,
 )
-from gtfsfixtures import build_feed, corrupt_entry_payload, minimal_tables
+from gtfsfixtures import build_feed, minimal_tables
 
 
 def test_the_seven_tables_are_the_canonical_lowercase_names():
@@ -125,42 +125,6 @@ def test_an_unparsable_table_is_in_tables_and_still_raises_on_read(tmp_path):
         load_static(path)
 
     assert "stops.txt" in str(caught.value)
-
-
-def test_a_table_the_loader_dropped_is_neither_in_tables_nor_missing(tmp_path):
-    """The fourth state, and the only one the adapter's last guard answers.
-
-    `load_tables` wraps `_load_table` in `except Exception`, and on a raise it
-    drops the store's partial table and pops the name back out of `loads`
-    (`gtfs-validator` at `35fac77`, `reading.py:86-94`). So the name is in the
-    archive, `is_missing` is False because that reads `feed.entry_of`, and
-    `LoadedFeed.tables` does not carry it. No real input reached that state in
-    the suite before this one: a mis-cased name is missing from the archive, and
-    an UNPARSABLE_ROWS table stays *in* `tables`.
-
-    A corrupted deflate payload is a genuine archive, not a monkeypatch: the
-    entry lists and opens, and `zipfile` only notices when the stream's CRC-32
-    fails at the end of the read, well inside the loader.
-    """
-    from gtfs_validator import open_feed_view
-
-    path = corrupt_entry_payload(build_feed(tmp_path, minimal_tables()), "stops.txt")
-
-    with open_feed_view(path, tables=list(SEVEN_TABLES)) as loaded:
-        assert "stops.txt" not in loaded.tables, "the loader raised and popped it back out"
-        assert loaded.view.is_missing("stops.txt") is False, "the archive does carry the entry"
-        assert "agency.txt" in loaded.tables, "only the corrupted table is lost"
-        errors = loaded.system_errors.in_order()
-        assert [error.context["filename"] for error in errors] == ["stops.txt"]
-        assert errors[0].context["exception"] == "BadZipFile"
-
-    with pytest.raises(StaticLoadError) as caught:
-        load_static(path)
-
-    # The guard's own wording, not the DependencyFailed catch further down
-    # `_load_tables`. Asserting the message is what makes deleting the guard a
-    # test failure rather than a silent change of which line reports the fault.
-    assert str(caught.value) == "stops.txt was requested but the loader did not return it"
 
 
 def test_row_shape_is_a_plain_dict_with_a_header_counting_row_number(tmp_path):

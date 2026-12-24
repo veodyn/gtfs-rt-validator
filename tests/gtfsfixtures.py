@@ -82,20 +82,6 @@ def build_feed(
 
 
 def corrupt_entry_payload(path: Path, filename: str) -> Path:
-    """Flip one byte inside `filename`'s compressed payload, leaving its CRC stale.
-
-    The archive still lists the entry and still opens, so the sibling counts the
-    file as present and hands it to `_load_table`; the damage only surfaces when
-    the deflate stream is read to its end and Python's `zipfile` compares the
-    recorded CRC-32 against what came out. Measured against `gtfs-validator` at
-    `35fac77`: that raises `zipfile.BadZipFile` from inside the loader, which
-    `load_tables` catches, and which therefore drops the table back out of
-    `LoadedFeed.tables`. See `test_adapter.py` for the four states it produces.
-
-    Byte 5 of the payload is inside the deflate stream's compressed data for
-    every table these fixtures build (the smallest is well over a hundred bytes),
-    so the read fails on the checksum rather than on a malformed block header.
-    """
     raw = bytearray(path.read_bytes())
     with zipfile.ZipFile(path) as archive:
         start = archive.getinfo(filename).header_offset

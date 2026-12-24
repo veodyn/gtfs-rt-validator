@@ -94,7 +94,7 @@ def test_ignore_shapes_can_only_under_report(tmp_path: Path):
     one is S016, where an empty table would make every reference unresolvable.
 
     This survives the move to `shape_ids` because the flag empties
-    `RawTables.shapes` at the loader (`adapter._requested`) rather than at the
+    `RawTables.shapes` at the loader (`adapter._read`) rather than at the
     gate, so there is nothing left to read before the gate either. The point
     gate alone no longer silences this rule, which is what the three-point test
     above pins."""
