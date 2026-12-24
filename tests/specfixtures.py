@@ -151,7 +151,7 @@ def static_context(
     what `runner/gate.py:prepare_static` picks for `Mode.MODERN`.
 
     **`ignore_shapes` goes to both halves, because a real run puts it in both.**
-    `adapter._requested` drops `shapes.txt` from the tables it asks for, so
+    `adapter._read` drops `shapes.txt` from the tables it asks for, so
     `RawTables.shapes` is empty before `StaticContext.build` ever sees it, and
     the gate then shuts on an empty list for a second reason. Passing the flag
     only to `build` modelled the gate and not the loader, which was invisible

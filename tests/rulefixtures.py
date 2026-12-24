@@ -152,7 +152,7 @@ def static_context(
     why.
 
     **`ignore_shapes` goes to both halves, because a real run puts it in both.**
-    `adapter._requested` drops `shapes.txt` from the tables it asks for, so
+    `adapter._read` drops `shapes.txt` from the tables it asks for, so
     `RawTables.shapes` is empty before `StaticContext.build` ever sees it, and
     the gate then shuts on an empty list for a second reason. An earlier version
     passed the flag only to `build`, which modelled the gate and not the loader;
